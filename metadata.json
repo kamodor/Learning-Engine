@@ -1,0 +1,5 @@
+{
+  "name": "Learning Engine v40",
+  "description": "Prompt Engineering Infrastructure and Multi-LLM Pipeline Orchestrator",
+  "requestFramePermissions": ["microphone"]
+}

@@ -1,0 +1,97 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "A user of the Learning Engine",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "user"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "Session": {
+      "title": "Session",
+      "description": "A Learning Engine session containing multiple nodes",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "completed", "archived"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "status", "createdAt", "updatedAt"]
+    },
+    "NodeOutput": {
+      "title": "NodeOutput",
+      "description": "The output of a specific Learning Engine node",
+      "type": "object",
+      "properties": {
+        "sessionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "nodeType": { "type": "string", "enum": ["N0", "N1", "N2", "N3", "N4", "N5", "N6", "QA", "MIXER"] },
+        "inputPayload": { "type": "string" },
+        "outputPayload": { "type": "string" },
+        "metadata": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sessionId", "userId", "nodeType", "createdAt"]
+    },
+    "Prompt": {
+      "title": "Prompt",
+      "description": "Saved engineered prompts",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "type": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "content", "type", "createdAt", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "A quiz question",
+      "type": "object",
+      "properties": {
+        "topic": { "type": "string" },
+        "difficulty": { "type": "string" },
+        "type": { "type": "string" },
+        "question": { "type": "string" },
+        "correctAnswer": { "type": "string" },
+        "explanation": { "type": "string" }
+      },
+      "required": ["topic", "difficulty", "type", "question", "correctAnswer", "explanation"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profiles"
+    },
+    "sessions/{sessionId}": {
+      "schema": "Session",
+      "description": "Learning Engine sessions"
+    },
+    "nodes/{nodeId}": {
+      "schema": "NodeOutput",
+      "description": "Outputs from individual nodes"
+    },
+    "prompts/{promptId}": {
+      "schema": "Prompt",
+      "description": "Saved prompts"
+    },
+    "question_bank/{questionId}": {
+      "schema": "Question",
+      "description": "Saved quiz questions"
+    }
+  }
+}
