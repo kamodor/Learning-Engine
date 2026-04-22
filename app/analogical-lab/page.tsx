@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { DependencyMap } from '@/components/dependency-map';
+import { DependencyMap } from '../../components/dependency-map';
 import { 
   FlaskConical, 
   Share2, 

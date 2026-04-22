@@ -1,294 +1,288 @@
-'use client';
+"use client";
 
-import React, { useState, useRef } from 'react';
-import { Mic, Square, Volume2, Loader2, AlertCircle, CheckCircle2, MessageSquare } from 'lucide-react';
-import { GoogleGenAI, Modality } from "@google/genai";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { Mic, Square, Loader2, AlertCircle, Volume2 } from "lucide-react";
+import { useGemini } from "@/hooks/useGemini";
 
 interface VoiceFeynmanTestProps {
-  concept?: string;
+  concept: string;
+  onResult?: (rating: string, feedback: string) => void;
 }
 
-export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynmanTestProps) {
+export function VoiceFeynmanTest({ concept, onResult }: VoiceFeynmanTestProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [transcript, setTranscript] = useState<string>('');
-  const [feedback, setFeedback] = useState<{
-    gaps: string[];
-    rating: 'SOLID' | 'PARTIAL' | 'FRAGMENTED';
-    studentResponse: string;
-  } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-
+  const [transcript, setTranscript] = useState<string | null>(null);
+  const [rating, setRating] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [audioUrl, setAudioUrl] = useState<string | null>(null);
+  const [permissionDenied, setPermissionDenied] = useState(false);
+  
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const audioChunksRef = useRef<Blob[]>([]);
+  const streamRef = useRef<MediaStream | null>(null);
+  const chunksRef = useRef<Blob[]>([]);
+  
+  const { generate, isLoading, error } = useGemini();
 
-  const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY! });
+  // Cleanup on unmount - CRITICAL FIX
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach(track => track.stop());
+      }
+      if (audioUrl) {
+        URL.revokeObjectURL(audioUrl);
+      }
+    };
+  }, [audioUrl]);
 
-  const startRecording = async () => {
+  const startRecording = useCallback(async () => {
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      audioChunksRef.current = [];
-
-      mediaRecorder.ondataavailable = (event) => {
-        if (event.data.size > 0) {
-          audioChunksRef.current.push(event.data);
+      setPermissionDenied(false);
+      
+      const stream = await navigator.mediaDevices.getUserMedia({ 
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          sampleRate: 44100,
+        } 
+      });
+      
+      streamRef.current = stream;
+      chunksRef.current = [];
+      
+      const mediaRecorder = new MediaRecorder(stream, {
+        mimeType: "audio/webm;codecs=opus",
+      });
+      
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) {
+          chunksRef.current.push(e.data);
         }
       };
-
-      mediaRecorder.onstop = () => {
-        const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        processExplanation(audioBlob);
+      
+      mediaRecorder.onstop = async () => {
+        const audioBlob = new Blob(chunksRef.current, { type: "audio/webm" });
+        await processRecording(audioBlob);
+        
+        // Cleanup stream
+        stream.getTracks().forEach(track => track.stop());
+        streamRef.current = null;
       };
-
-      mediaRecorder.start();
+      
+      mediaRecorderRef.current = mediaRecorder;
+      mediaRecorder.start(1000); // Collect data every second
       setIsRecording(true);
-      setError(null);
-    } catch (err) {
-      console.error('Error accessing microphone:', err);
-      setError('Could not access microphone. Please check permissions.');
+      
+    } catch (error) {
+      console.error("Microphone access error:", error);
+      setPermissionDenied(true);
     }
-  };
+  }, []);
 
-  const stopRecording = () => {
+  const stopRecording = useCallback(() => {
     if (mediaRecorderRef.current && isRecording) {
       mediaRecorderRef.current.stop();
       setIsRecording(false);
-      mediaRecorderRef.current.stream.getTracks().forEach(track => track.stop());
     }
-  };
+  }, [isRecording]);
 
-  const blobToBase64 = (blob: Blob): Promise<string> => {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64String = (reader.result as string).split(',')[1];
-        resolve(base64String);
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  };
-
-  const processExplanation = async (blob: Blob) => {
+  const processRecording = async (audioBlob: Blob) => {
     setIsProcessing(true);
+    
     try {
-      const base64Audio = await blobToBase64(blob);
+      // Convert audio to base64
+      const reader = new FileReader();
+      reader.readAsDataURL(audioBlob);
       
-      // Step 1: Analyze the audio explanation
-      const analysisResult = await ai.models.generateContent({
-        model: "gemini-3.1-flash-preview",
-        contents: [
-          {
-            role: 'user',
-            parts: [
-              {
-                inlineData: {
-                  data: base64Audio,
-                  mimeType: "audio/webm"
-                }
-              },
-              {
-                text: `You are the Feynman Pressure Test Auditor. 
-                The user is explaining the concept: "${concept}".
-                
-                1. Transcribe the explanation.
-                2. Identify specific gaps where the explanation assumed knowledge, skipped a mechanism, or used jargon without defining it.
-                3. Rate the explanation: SOLID (0 gaps), PARTIAL (1-2 gaps), or FRAGMENTED (3+ gaps).
-                4. Write a response as a "confused but intelligent 12-year-old student" who is asking about the gaps.
-                
-                Format your response as JSON:
-                {
-                  "transcript": "...",
-                  "gaps": ["gap 1", "gap 2"],
-                  "rating": "SOLID/PARTIAL/FRAGMENTED",
-                  "studentResponse": "..."
-                }`
-              }
-            ]
-          }
-        ],
-        config: {
-          responseMimeType: "application/json"
-        }
+      await new Promise<void>((resolve) => {
+        reader.onloadend = () => resolve();
       });
-
-      const resultText = analysisResult.text;
-      if (!resultText) {
-        throw new Error('AI response was empty');
+      
+      const base64Audio = (reader.result as string).split(",")[1];
+      
+      // Send to transcription API
+      const transcribeResponse = await fetch("/api/gemini/transcribe", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ audio: base64Audio }),
+      });
+      
+      const transcribeData = await transcribeResponse.json();
+      
+      if (!transcribeResponse.ok) {
+        throw new Error(transcribeData.error || "Transcription failed");
       }
+      
+      const transcribedText = transcribeData.text;
+      setTranscript(transcribedText);
+      
+      // Analyze with Feynman prompt
+      const analysisPrompt = `You are a curious 12-year-old student. Someone just tried to explain "${concept}" to you.
 
-      const result = JSON.parse(resultText);
-      setTranscript(result.transcript);
-      setFeedback({
-        gaps: result.gaps,
-        rating: result.rating,
-        studentResponse: result.studentResponse
-      });
+Their explanation:
+"""
+${transcribedText}
+"""
 
-      // Step 2: Generate TTS for the student response
-      await speakResponse(result.studentResponse);
+Analyze their understanding:
+1. Rate their explanation as: SOLID (complete understanding), PARTIAL (some gaps), or FRAGMENTED (significant gaps)
+2. Identify what they understood well
+3. Identify what they missed or got wrong
+4. Ask 2-3 follow-up questions a curious 12-year-old would ask
 
-    } catch (err) {
-      console.error('Error processing explanation:', err);
-      setError('Failed to process your explanation. Please try again.');
+Format your response as:
+RATING: [SOLID/PARTIAL/FRAGMENTED]
+UNDERSTOOD: [what they got right]
+GAPS: [what they missed]
+QUESTIONS: [follow-up questions]`;
+
+      const analysis = await generate(analysisPrompt, { type: "complex" });
+      
+      if (analysis) {
+        // Parse rating
+        const ratingMatch = analysis.match(/RATING:\s*(SOLID|PARTIAL|FRAGMENTED)/i);
+        const extractedRating = ratingMatch ? ratingMatch[1].toUpperCase() : "PARTIAL";
+        setRating(extractedRating);
+        
+        // Generate TTS feedback
+        const ttsText = analysis
+          .replace(/RATING:\s*(SOLID|PARTIAL|FRAGMENTED)/i, "")
+          .replace(/UNDERSTOOD:/i, "You got this right:")
+          .replace(/GAPS:/i, "But I'm confused about:")
+          .replace(/QUESTIONS:/i, "I have some questions:");
+        
+        const ttsResponse = await fetch("/api/gemini/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: ttsText.substring(0, 500) }),
+        });
+        
+        const ttsData = await ttsResponse.json();
+        
+        if (ttsResponse.ok && ttsData.audio) {
+          const audioBlob = new Blob(
+            [Uint8Array.from(atob(ttsData.audio), c => c.charCodeAt(0))],
+            { type: ttsData.mimeType }
+          );
+          const url = URL.createObjectURL(audioBlob);
+          setAudioUrl(url);
+        }
+        
+        setFeedback(analysis);
+        
+        if (onResult) {
+          onResult(extractedRating, analysis);
+        }
+      }
+      
+    } catch (error) {
+      console.error("Processing error:", error);
     } finally {
       setIsProcessing(false);
     }
   };
 
-  const speakResponse = async (text: string) => {
-    try {
-      const ttsResponse = await ai.models.generateContent({
-        model: "gemini-3.1-flash-tts-preview",
-        contents: [{ parts: [{ text: `Say curiously and like a 12 year old: ${text}` }] }],
-        config: {
-          responseModalities: [Modality.AUDIO],
-          speechConfig: {
-            voiceConfig: {
-              prebuiltVoiceConfig: { voiceName: 'Kore' } // 'Kore' is a good youthful voice
-            }
-          }
-        }
-      });
-
-      const base64Audio = ttsResponse.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-      if (base64Audio) {
-        const audioSrc = `data:audio/mpeg;base64,${base64Audio}`;
-        const audio = new Audio(audioSrc);
-        audio.onplay = () => setIsPlaying(true);
-        audio.onended = () => setIsPlaying(false);
-        audio.play();
-      }
-    } catch (err) {
-      console.error('TTS Error:', err);
-      // Fallback to browser speech if Gemini TTS fails
-      const utterance = new SpeechSynthesisUtterance(text);
-      window.speechSynthesis.speak(utterance);
+  const playFeedback = () => {
+    if (audioUrl) {
+      const audio = new Audio(audioUrl);
+      audio.play();
     }
   };
 
   return (
-    <div className="bg-[#111620] border border-[#1f2937] rounded-xl p-6 shadow-2xl">
-      <div className="flex items-center justify-between mb-6">
-        <div className="flex items-center gap-3">
-          <div className="p-2 bg-indigo-500/20 rounded-md">
-            <Volume2 className="text-indigo-400" size={20} />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-indigo-300 uppercase tracking-wider font-mono">
-              Voice Feynman Pressure Test
-            </h3>
-            <p className="text-[10px] text-indigo-400/70 uppercase font-bold">
-              Verbal Explanation Diagnostic
-            </p>
-          </div>
-        </div>
-        {feedback && (
-          <div className={`px-3 py-1 rounded-full text-[10px] font-bold uppercase tracking-tighter ${
-            feedback.rating === 'SOLID' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' :
-            feedback.rating === 'PARTIAL' ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' :
-            'bg-rose-500/20 text-rose-400 border border-rose-500/30'
-          }`}>
-            Rating: {feedback.rating}
-          </div>
-        )}
-      </div>
-
-      <div className="space-y-6">
-        <div className="flex flex-col items-center justify-center p-8 bg-[#0a0d12] border border-[#1f2937] rounded-lg relative overflow-hidden">
-          {isRecording && (
-            <div className="absolute inset-0 bg-rose-500/5 animate-pulse pointer-events-none" />
+    <div className="space-y-4">
+      {/* Recording Controls */}
+      <div className="flex items-center gap-4">
+        <button
+          onClick={isRecording ? stopRecording : startRecording}
+          disabled={isProcessing || isLoading}
+          aria-label={isRecording ? "Stop recording" : "Start recording"}
+          aria-pressed={isRecording}
+          className={`
+            flex items-center gap-2 px-6 py-3 rounded-lg font-bold transition-all
+            ${isRecording 
+              ? "bg-red-600 hover:bg-red-500 text-white" 
+              : "bg-blue-600 hover:bg-blue-500 text-white"
+            }
+            ${(isProcessing || isLoading) ? "opacity-50 cursor-not-allowed" : ""}
+          `}
+        >
+          {isProcessing || isLoading ? (
+            <>
+              <Loader2 className="w-5 h-5 animate-spin" aria-hidden="true" />
+              Processing...
+            </>
+          ) : isRecording ? (
+            <>
+              <Square className="w-5 h-5" aria-hidden="true" />
+              Stop Recording
+            </>
+          ) : (
+            <>
+              <Mic className="w-5 h-5" aria-hidden="true" />
+              Explain "{concept}"
+            </>
           )}
-          
-          <div className="relative z-10 flex flex-col items-center">
-            <button
-              onClick={isRecording ? stopRecording : startRecording}
-              disabled={isProcessing}
-              className={`w-20 h-20 rounded-full flex items-center justify-center transition-all shadow-xl ${
-                isRecording 
-                  ? 'bg-rose-600 hover:bg-rose-700 animate-pulse' 
-                  : 'bg-indigo-600 hover:bg-indigo-700'
-              } disabled:opacity-50 disabled:cursor-not-allowed`}
-            >
-              {isRecording ? <Square size={32} className="text-white" /> : <Mic size={32} className="text-white" />}
-            </button>
-            
-            <p className="mt-4 text-sm font-medium text-slate-300">
-              {isRecording ? 'Listening to your explanation...' : isProcessing ? 'Analyzing neural gaps...' : 'Click to start verbalizing'}
-            </p>
-            
-            {concept && (
-              <p className="mt-2 text-xs text-slate-500 italic">
-                Target: {concept}
-              </p>
-            )}
-          </div>
-        </div>
-
-        {error && (
-          <div className="p-3 bg-rose-900/20 border border-rose-500/30 rounded-lg flex items-center gap-3 text-rose-400 text-xs">
-            <AlertCircle size={16} />
-            {error}
-          </div>
-        )}
-
-        {isProcessing && (
-          <div className="flex items-center justify-center gap-3 py-4">
-            <Loader2 size={20} className="animate-spin text-indigo-400" />
-            <span className="text-xs font-mono text-indigo-300 animate-pulse">Processing Neural Gaps...</span>
-          </div>
-        )}
-
-        {feedback && !isProcessing && (
-          <div className="space-y-4 animate-in fade-in slide-in-from-bottom-4">
-            <div className="p-4 bg-indigo-950/20 border border-indigo-500/20 rounded-lg">
-              <div className="flex items-center gap-2 mb-2 text-indigo-300">
-                <MessageSquare size={14} />
-                <span className="text-[10px] font-bold uppercase tracking-widest">Student Response</span>
-                {isPlaying && <Volume2 size={12} className="animate-bounce text-indigo-400" />}
-              </div>
-              <p className="text-sm text-slate-200 italic leading-relaxed">
-                &quot;{feedback.studentResponse}&quot;
-              </p>
-            </div>
-
-            {feedback.gaps.length > 0 && (
-              <div>
-                <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-2 font-mono">
-                  Identified Knowledge Gaps
-                </h4>
-                <ul className="space-y-2">
-                  {feedback.gaps.map((gap, i) => (
-                    <li key={i} className="flex items-start gap-2 text-xs text-slate-400 bg-slate-900/50 p-2 rounded border border-slate-800">
-                      <span className="text-indigo-500 font-bold mt-0.5">•</span>
-                      {gap}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="p-3 bg-slate-900/50 border border-slate-800 rounded-lg">
-              <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1 font-mono">
-                Your Transcript
-              </h4>
-              <p className="text-xs text-slate-500 line-clamp-3 hover:line-clamp-none transition-all cursor-pointer">
-                {transcript}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2 pt-2">
-              <CheckCircle2 size={14} className="text-emerald-500" />
-              <span className="text-[10px] text-slate-500 uppercase font-bold">
-                Diagnostic Complete. Recommended: {feedback.rating === 'SOLID' ? 'Move to N5 Generative' : 'Return to N3 Inquiry'}
-              </span>
-            </div>
-          </div>
+        </button>
+        
+        {audioUrl && (
+          <button
+            onClick={playFeedback}
+            aria-label="Play feedback audio"
+            className="flex items-center gap-2 px-4 py-3 bg-green-600 hover:bg-green-500 text-white rounded-lg font-bold transition-all"
+          >
+            <Volume2 className="w-5 h-5" aria-hidden="true" />
+            Play Feedback
+          </button>
         )}
       </div>
+
+      {/* Permission Error */}
+      {permissionDenied && (
+        <div className="flex items-center gap-2 p-4 bg-red-900/50 border border-red-700 rounded-lg text-red-200">
+          <AlertCircle className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
+          <p>
+            Microphone access denied. Please enable microphone permissions in your browser settings.
+          </p>
+        </div>
+      )}
+
+      {/* API Error */}
+      {error && (
+        <div className="flex items-center gap-2 p-4 bg-orange-900/50 border border-orange-700 rounded-lg text-orange-200">
+          <AlertCircle className="w-5 h-5 flex-shrink-0" aria-hidden="true" />
+          <p>{error}</p>
+        </div>
+      )}
+
+      {/* Transcript */}
+      {transcript && (
+        <div className="p-4 bg-slate-800 rounded-lg">
+          <h4 className="text-sm font-bold text-slate-400 mb-2">Your Explanation:</h4>
+          <p className="text-slate-200">{transcript}</p>
+        </div>
+      )}
+
+      {/* Rating Badge */}
+      {rating && (
+        <div className={`
+          inline-flex items-center px-4 py-2 rounded-full font-bold text-sm
+          ${rating === "SOLID" ? "bg-green-600 text-white" : ""}
+          ${rating === "PARTIAL" ? "bg-yellow-600 text-white" : ""}
+          ${rating === "FRAGMENTED" ? "bg-red-600 text-white" : ""}
+        `}>
+          Understanding: {rating}
+        </div>
+      )}
+
+      {/* Feedback */}
+      {feedback && (
+        <div className="p-4 bg-slate-800 rounded-lg border border-slate-700">
+          <h4 className="text-sm font-bold text-slate-400 mb-2">Feedback:</h4>
+          <div className="text-slate-200 whitespace-pre-wrap">{feedback}</div>
+        </div>
+      )}
     </div>
   );
 }

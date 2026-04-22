@@ -178,55 +178,35 @@ Perform a holographic-panoramic adversarial audit to deconstruct design flaws, a
         title="Inquiry"
         description="The Adversarial Crucible. Stress-testing concepts through dialectic friction."
         generatePrompt={generatePrompt}
-        renderOutput={(output) => {
-           try {
-             const parsed = JSON.parse(output);
-             if (Array.isArray(parsed) && questions.length === 0) {
-                setQuestions(parsed.map((q: { text: string; type: Question['type'] }) => ({ ...q, id: Math.random().toString(), status: 'PENDING' })));
-             }
-           } catch {
-             console.error("Failed to parse Inquiry output as JSON");
-           }
-           
-           return (
-             <div className="space-y-6">
-                <div className="p-4 bg-rose-500/5 border border-rose-500/20 rounded-xl">
-                  <div className="flex items-center gap-3 mb-2">
-                     <ShieldAlert className="text-rose-400" size={18} />
-                     <h3 className="text-sm font-bold text-rose-300 uppercase">Adversarial Report</h3>
-                  </div>
-                  <p className="text-xs text-rose-400/70">
-                    The cognitive model has identified several logical failure points. Resolve all pending inquiries before proceeding to N4 Synthesis.
-                  </p>
-                </div>
-                
-                {renderQuestions()}
-             </div>
-           );
-        }}
       >
         <div className="space-y-6">
-          <div className="relative">
-             <div className="flex items-center gap-2 mb-2">
-                <Plus size={14} className="text-slate-500" />
-                <span className="text-[10px] font-bold text-slate-500 uppercase tracking-widest">Manual Injection</span>
+          <div className="p-4 bg-rose-500/5 border border-rose-500/20 rounded-xl">
+             <div className="flex items-center gap-3 mb-2">
+                <ShieldAlert className="text-rose-400" size={18} />
+                <h3 className="text-sm font-bold text-rose-300 uppercase">Adversarial Report</h3>
              </div>
-             <div className="flex gap-2">
-               <input 
-                 type="text"
-                 placeholder="Inject adversarial doubt..."
-                 value={manualQuestion}
-                 onChange={(e) => setManualQuestion(e.target.value)}
-                 className="flex-1 bg-[#0a0d12] border border-[#1f2937] rounded-lg px-4 py-2 text-sm text-slate-300 focus:outline-none focus:border-blue-500/50"
-                 onKeyDown={(e) => e.key === 'Enter' && handleAddQuestion()}
-               />
-               <button 
-                 onClick={handleAddQuestion}
-                 className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-bold uppercase transition-all"
-               >
-                 Inject
-               </button>
-             </div>
+             <p className="text-xs text-rose-400/70">
+               The cognitive model has identified several logical failure points. Resolve all pending inquiries before proceeding to N4 Synthesis.
+             </p>
+          </div>
+          
+          {renderQuestions()}
+
+          <div className="flex gap-2">
+            <input 
+              type="text"
+              placeholder="Inject adversarial doubt..."
+              value={manualQuestion}
+              onChange={(e) => setManualQuestion(e.target.value)}
+              className="flex-1 bg-[#0a0d12] border border-[#1f2937] rounded-lg px-4 py-2 text-sm text-slate-300 focus:outline-none focus:border-blue-500/50"
+              onKeyDown={(e) => e.key === 'Enter' && handleAddQuestion()}
+            />
+            <button 
+              onClick={handleAddQuestion}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-[10px] font-bold uppercase transition-all"
+            >
+              Inject
+            </button>
           </div>
 
           <div className="pt-6 border-t border-[#1f2937] space-y-4">
@@ -245,6 +225,7 @@ Perform a holographic-panoramic adversarial audit to deconstruct design flaws, a
           </div>
         </div>
       </NodeBuilder>
+
 
       <AnimatePresence>
         {activeQuestionId && activeQuestion && (

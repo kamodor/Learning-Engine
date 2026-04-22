@@ -15,6 +15,7 @@ import {
 export default function Lyra() {
   const [topics, setTopics] = useState<string[]>([]);
   const [newTopic, setNewTopic] = useState('');
+  const [discoveryContext, setDiscoveryContext] = useState('');
 
   const [topicError, setTopicError] = useState<string | null>(null);
   const [injectedTemplate, setInjectedTemplate] = useState<string>('');

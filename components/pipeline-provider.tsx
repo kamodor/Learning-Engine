@@ -15,6 +15,7 @@ interface PipelineContextType {
   gates: ArdesosGates;
   unlockGate: (node: keyof ArdesosGates) => void;
   progress: number;
+  completedNodes: string[];
 }
 
 const PipelineContext = createContext<PipelineContextType | undefined>(undefined);
@@ -33,10 +34,14 @@ export function PipelineProvider({ children }: { children: React.ReactNode }) {
     setGates(prev => ({ ...prev, [node]: true }));
   };
 
-  const progress = Object.values(gates).filter(Boolean).length / 6 * 100;
+  const completedNodes = Object.entries(gates)
+    .filter(([_, value]) => value === true)
+    .map(([key]) => key);
+
+  const progress = completedNodes.length / 6 * 100;
 
   return (
-    <PipelineContext.Provider value={{ gates, unlockGate, progress }}>
+    <PipelineContext.Provider value={{ gates, unlockGate, progress, completedNodes }}>
       {children}
     </PipelineContext.Provider>
   );
