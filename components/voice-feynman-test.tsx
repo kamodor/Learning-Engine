@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useRef, useEffect } from 'react';
-import { Mic, Square, Play, Volume2, Loader2, AlertCircle, CheckCircle2, MessageSquare } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { Mic, Square, Volume2, Loader2, AlertCircle, CheckCircle2, MessageSquare } from 'lucide-react';
 import { GoogleGenAI, Modality } from "@google/genai";
 
 interface VoiceFeynmanTestProps {
@@ -11,7 +11,6 @@ interface VoiceFeynmanTestProps {
 export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynmanTestProps) {
   const [isRecording, setIsRecording] = useState(false);
   const [isProcessing, setIsProcessing] = useState(false);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
   const [transcript, setTranscript] = useState<string>('');
   const [feedback, setFeedback] = useState<{
     gaps: string[];
@@ -23,7 +22,8 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
-  const audioContextRef = useRef<AudioContext | null>(null);
+
+  const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY! });
 
   const startRecording = async () => {
     try {
@@ -40,8 +40,6 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
 
       mediaRecorder.onstop = () => {
         const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
-        const url = URL.createObjectURL(audioBlob);
-        setAudioUrl(url);
         processExplanation(audioBlob);
       };
 
@@ -78,13 +76,13 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
     setIsProcessing(true);
     try {
       const base64Audio = await blobToBase64(blob);
-      const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY! });
       
       // Step 1: Analyze the audio explanation
-      const analysisResponse = await ai.models.generateContent({
-        model: "gemini-3-flash-preview",
+      const analysisResult = await ai.models.generateContent({
+        model: "gemini-3.1-flash-preview",
         contents: [
           {
+            role: 'user',
             parts: [
               {
                 inlineData: {
@@ -117,11 +115,12 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
         }
       });
 
-      if (!analysisResponse.text) {
+      const resultText = analysisResult.text;
+      if (!resultText) {
         throw new Error('AI response was empty');
       }
 
-      const result = JSON.parse(analysisResponse.text);
+      const result = JSON.parse(resultText);
       setTranscript(result.transcript);
       setFeedback({
         gaps: result.gaps,
@@ -142,9 +141,8 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
 
   const speakResponse = async (text: string) => {
     try {
-      const ai = new GoogleGenAI({ apiKey: process.env.NEXT_PUBLIC_GEMINI_API_KEY! });
       const ttsResponse = await ai.models.generateContent({
-        model: "gemini-2.5-flash-preview-tts",
+        model: "gemini-3.1-flash-tts-preview",
         contents: [{ parts: [{ text: `Say curiously and like a 12 year old: ${text}` }] }],
         config: {
           responseModalities: [Modality.AUDIO],
@@ -219,7 +217,7 @@ export function VoiceFeynmanTest({ concept = "the target concept" }: VoiceFeynma
             </button>
             
             <p className="mt-4 text-sm font-medium text-slate-300">
-              {isRecording ? 'Listening to your explanation...' : isProcessing ? 'Analyzing gaps...' : 'Click to start verbalizing'}
+              {isRecording ? 'Listening to your explanation...' : isProcessing ? 'Analyzing neural gaps...' : 'Click to start verbalizing'}
             </p>
             
             {concept && (

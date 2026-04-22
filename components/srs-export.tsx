@@ -335,55 +335,55 @@ last_updated: ${now}
               </div>
             </div>
           )}
-
-          {/* Encoding Depth Distribution */}
-          <div className="pt-4 border-t border-indigo-500/10">
-            <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Encoding Depth Distribution</h4>
-            <div className="flex items-end gap-1 h-24">
-              {[1, 2, 3, 4, 5].map((depth) => {
-                const matches = output.match(new RegExp(`ENCODING DEPTH INDEX: ${depth}`, 'g')) || [];
-                const count = matches.length;
-                const maxCount = Math.max(...[1, 2, 3, 4, 5].map(d => (output.match(new RegExp(`ENCODING DEPTH INDEX: ${d}`, 'g')) || []).length), 1);
-                const height = (count / maxCount) * 100;
-                
-                const colors = {
-                  1: 'bg-emerald-500/40 border-emerald-500/60',
-                  2: 'bg-blue-500/40 border-blue-500/60',
-                  3: 'bg-indigo-500/40 border-indigo-500/60',
-                  4: 'bg-violet-500/40 border-violet-500/60',
-                  5: 'bg-rose-500/40 border-rose-500/60'
-                };
-
-                return (
-                  <div key={depth} className="flex-1 flex flex-col items-center gap-2">
-                    <div className="w-full relative group">
-                      <div 
-                        style={{ height: `${height}%` }}
-                        className={`w-full border-t-2 transition-all duration-500 ${colors[depth as keyof typeof colors]}`}
-                      />
-                      <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-bold text-white bg-slate-800 px-1.5 py-0.5 rounded">
-                        {count}
-                      </div>
-                    </div>
-                    <span className="text-[9px] font-bold text-slate-600">D{depth}</span>
-                  </div>
-                );
-              })}
-            </div>
-            <div className="mt-3 flex justify-between text-[8px] text-slate-500 uppercase font-mono tracking-tighter">
-              <span>Recognition</span>
-              <span>Recall</span>
-              <span>Application</span>
-              <span>Synthesis</span>
-              <span>Stress Test</span>
-            </div>
-          </div>
         </div>
       )}
 
+      {/* Encoding Depth Distribution */}
+      <div className="pt-4 border-t border-indigo-500/10 px-4 pb-4 bg-[#0a0d12]/50">
+        <h4 className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mb-3">Encoding Depth Distribution</h4>
+        <div className="flex items-end gap-1 h-24">
+          {[1, 2, 3, 4, 5].map((depth) => {
+            const matches = output.match(new RegExp(`ENCODING DEPTH INDEX: ${depth}`, 'g')) || [];
+            const count = matches.length;
+            const maxCount = Math.max(...[1, 2, 3, 4, 5].map(d => (output.match(new RegExp(`ENCODING DEPTH INDEX: ${d}`, 'g')) || []).length), 1);
+            const height = (count / maxCount) * 100;
+            
+            const colors = {
+              1: 'bg-emerald-500/40 border-emerald-500/60',
+              2: 'bg-blue-500/40 border-blue-500/60',
+              3: 'bg-indigo-500/40 border-indigo-500/60',
+              4: 'bg-violet-500/40 border-violet-500/60',
+              5: 'bg-rose-500/40 border-rose-500/60',
+            };
+
+            return (
+              <div key={depth} className="flex-1 flex flex-col items-center gap-2">
+                <div className="w-full relative group">
+                  <div 
+                    style={{ height: `${height}%` }}
+                    className={`w-full border-t-2 transition-all duration-500 ${colors[depth as keyof typeof colors]}`}
+                  />
+                  <div className="absolute -top-6 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] font-bold text-white bg-slate-800 px-1.5 py-0.5 rounded">
+                    {count}
+                  </div>
+                </div>
+                <span className="text-[9px] font-bold text-slate-600">D{depth}</span>
+              </div>
+            );
+          })}
+        </div>
+        <div className="mt-3 flex justify-between text-[8px] text-slate-500 font-mono tracking-tighter">
+          <span>Recognition</span>
+          <span>Recall</span>
+          <span>Application</span>
+          <span>Synthesis</span>
+          <span>Stress Test</span>
+        </div>
+      </div>
+
       <div className="p-3 bg-black/20 flex items-center gap-2">
         <div className="w-1.5 h-1.5 rounded-full bg-indigo-500 animate-pulse" />
-        <span className="text-[9px] text-slate-500 font-mono uppercase tracking-widest">
+        <span className="text-[9px] text-slate-500 font-mono uppercase tracking-wider">
           Ready for {system} ({syntax || 'Default'}) injection
         </span>
       </div>

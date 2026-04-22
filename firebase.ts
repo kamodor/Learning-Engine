@@ -1,12 +1,11 @@
 import { initializeApp, getApps, getApp } from 'firebase/app';
 import { getAuth, GoogleAuthProvider } from 'firebase/auth';
-import { getFirestore, setLogLevel } from 'firebase/firestore';
+import { getFirestore } from 'firebase/firestore';
 import firebaseConfig from './firebase-applet-config.json';
 
-// Suppress WebChannelConnection transport errored warnings
-setLogLevel('error');
+export const isConfigValid = firebaseConfig.apiKey && firebaseConfig.apiKey !== '';
 
-const app = !getApps().length ? initializeApp(firebaseConfig) : getApp();
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
-export const auth = getAuth(app);
-export const googleProvider = new GoogleAuthProvider();
+export const app = isConfigValid ? (getApps().length > 0 ? getApp() : initializeApp(firebaseConfig)) : null;
+export const db = app ? getFirestore(app, firebaseConfig.firestoreDatabaseId) : ({} as any);
+export const auth = app ? getAuth(app) : ({} as any);
+export const googleProvider = isConfigValid ? new GoogleAuthProvider() : null;

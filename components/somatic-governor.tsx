@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Activity, AlertTriangle, CheckCircle2, XCircle, Clock, Zap } from 'lucide-react';
+import { AlertTriangle, Clock, Zap } from 'lucide-react';
 import { usePipeline } from './pipeline-provider';
 
 export function SomaticGovernor() {
@@ -64,11 +64,14 @@ export function SomaticGovernor() {
   return (
     <div className="bg-[#0a0d12] border border-[#1f2937] rounded-lg p-4 font-mono">
       <div className="flex items-center justify-between mb-3">
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 group/tooltip relative">
           <Zap size={14} className={sessionStart ? 'text-emerald-400 animate-pulse' : 'text-slate-600'} />
-          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-            Kairos Monitor
+          <span className="text-[10px] font-bold uppercase tracking-widest text-slate-400 cursor-help">
+            Somatic Governor
           </span>
+          <div className="absolute right-0 top-6 w-48 p-2 bg-slate-800 text-slate-200 text-[10px] rounded border border-slate-700 opacity-0 group-hover/tooltip:opacity-100 pointer-events-none transition-opacity z-50">
+            Dynamically limits token throughput and prevents cognitive fatigue by monitoring systemic friction.
+          </div>
         </div>
         {sessionStart && (
           <div className="flex items-center gap-1 text-[10px] text-slate-500">

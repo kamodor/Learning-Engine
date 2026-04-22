@@ -3,7 +3,7 @@
 import { useAuth } from './auth-provider';
 import { usePipeline } from './pipeline-provider';
 import { SomaticGovernor } from './somatic-governor';
-import { LogIn, LogOut, Settings, Database, Brain, Search, LayoutDashboard, Terminal, ShieldAlert, Trash2, Network, Target, Activity } from 'lucide-react';
+import { LogIn, LogOut, Database, Brain, Search, LayoutDashboard, Terminal, ShieldAlert, Trash2, Network, Target, Activity, CheckCircle2 } from 'lucide-react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
@@ -11,21 +11,24 @@ import { usePathname } from 'next/navigation';
 export function Sidebar() {
   const { user, login, logout } = useAuth();
   const pathname = usePathname();
-  const { clearPipelineData } = usePipeline();
+  const { clearPipelineData, completedNodes, zenMode, operationalRegister, setOperationalRegister } = usePipeline();
+
+  if (zenMode) return null;
 
   const navItems = [
-    { name: 'Mission Control', path: '/', icon: LayoutDashboard },
-    { name: 'Analytics', path: '/analytics', icon: Activity },
-    { name: 'Lyra (N0)', path: '/lyra', icon: Brain },
-    { name: 'Triage (N1)', path: '/triage', icon: Terminal },
-    { name: 'Notebook (N2)', path: '/notebook', icon: Database },
-    { name: 'Inquiry (N3)', path: '/inquiry', icon: Search },
-    { name: 'Synthesis (N4)', path: '/synthesis', icon: Brain },
-    { name: 'Retention (N5)', path: '/retention', icon: Database },
-    { name: 'Simulator (N6)', path: '/simulator', icon: Brain },
-    { name: 'QA Auditor', path: '/qa', icon: ShieldAlert },
-    { name: 'Knowledge Graph', path: '/knowledge-graph', icon: Network },
-    { name: 'Assessment Strategy', path: '/assessment', icon: Target },
+    { name: 'Mission Control', path: '/', icon: LayoutDashboard, nodeId: null },
+    { name: 'Analytics', path: '/analytics', icon: Activity, nodeId: null },
+    { name: 'Lyra (N0)', path: '/lyra', icon: Brain, nodeId: 'N0' },
+    { name: 'Triage (N1)', path: '/triage', icon: Terminal, nodeId: 'N1' },
+    { name: 'Notebook (N2)', path: '/notebook', icon: Database, nodeId: 'N2' },
+    { name: 'Inquiry (N3)', path: '/inquiry', icon: Search, nodeId: 'N3' },
+    { name: 'Synthesis (N4)', path: '/synthesis', icon: Brain, nodeId: 'N4' },
+    { name: 'Retention (N5)', path: '/retention', icon: Database, nodeId: 'N5' },
+    { name: 'Simulator (N6)', path: '/simulator', icon: Brain, nodeId: 'N6' },
+    { name: 'QA Auditor', path: '/qa', icon: ShieldAlert, nodeId: null },
+    { name: 'Knowledge Graph', path: '/knowledge-graph', icon: Network, nodeId: null },
+    { name: 'Assessment Strategy', path: '/assessment', icon: Target, nodeId: null },
+    { name: 'Analogical Lab', path: '/analogical-lab', icon: Target, nodeId: null },
   ];
 
   return (
@@ -42,18 +45,22 @@ export function Sidebar() {
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = pathname === item.path;
+            const isCompleted = item.nodeId ? completedNodes.includes(item.nodeId) : false;
             return (
               <li key={item.path}>
                 <Link
                   href={item.path}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors ${
+                  className={`flex items-center justify-between px-3 py-2 rounded-md text-sm font-medium transition-colors ${
                     isActive
                       ? 'bg-[#1e293b] text-blue-400'
                       : 'text-slate-400 hover:text-slate-200 hover:bg-[#1e293b]/50'
                   }`}
                 >
-                  <Icon size={16} />
-                  {item.name}
+                  <div className="flex items-center gap-3">
+                    <Icon size={16} />
+                    {item.name}
+                  </div>
+                  {isCompleted && <CheckCircle2 size={14} className="text-emerald-400 opacity-80" />}
                 </Link>
               </li>
             );
@@ -76,6 +83,21 @@ export function Sidebar() {
           <Trash2 size={16} />
           Clear Pipeline
         </button>
+
+        <div className="flex bg-[#0a0d12] rounded-lg p-1 border border-[#1f2937]">
+           <button 
+             onClick={() => setOperationalRegister('SLI-Si')}
+             className={`flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all ${operationalRegister === 'SLI-Si' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40' : 'text-slate-500 hover:text-slate-300'}`}
+           >
+             SLI-Si (Textured)
+           </button>
+           <button 
+             onClick={() => setOperationalRegister('SLI-Te')}
+             className={`flex-1 py-1.5 rounded-md text-[10px] font-bold uppercase transition-all ${operationalRegister === 'SLI-Te' ? 'bg-blue-600 text-white shadow-lg shadow-blue-900/40' : 'text-slate-500 hover:text-slate-300'}`}
+           >
+             SLI-Te (Functional)
+           </button>
+        </div>
 
         {user ? (
           <div className="flex items-center justify-between">

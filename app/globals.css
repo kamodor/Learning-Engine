@@ -1,51 +1,12 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --font-serif: var(--font-serif), ui-serif, Georgia, Cambria, Times New Roman, Times, serif;
+:root {
+  --background: #ffffff;
+  --foreground: #171717;
 }
 
-@layer base {
-  body {
-    @apply bg-[#0a0d12] text-slate-300 antialiased;
-    font-feature-settings: "ss01", "ss02", "cv01", "cv02";
-  }
-
-  /* Technical Dashboard Aesthetic */
-  .data-row {
-    @apply border-b border-[#1f2937] transition-colors hover:bg-slate-800/30;
-  }
-
-  .col-header {
-    @apply font-serif italic text-[11px] opacity-50 uppercase tracking-widest;
-  }
-
-  .data-value {
-    @apply font-mono tracking-tighter;
-  }
-
-  /* Custom Scrollbar */
-  ::-webkit-scrollbar {
-    width: 6px;
-    height: 6px;
-  }
-
-  ::-webkit-scrollbar-track {
-    @apply bg-transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    @apply bg-slate-800 rounded-full hover:bg-slate-700 transition-colors;
-  }
-}
-
-@layer components {
-  .glass-panel {
-    @apply bg-[#111620]/80 backdrop-blur-md border border-[#1f2937] rounded-xl;
-  }
-  
-  .input-field {
-    @apply bg-[#0a0d12] border border-[#1f2937] rounded-md p-2 text-sm text-slate-300 focus:border-blue-500 focus:ring-1 focus:ring-blue-500 outline-none transition-all;
-  }
+body {
+  color: var(--foreground);
+  background: var(--background);
+  font-family: var(--font-sans);
 }

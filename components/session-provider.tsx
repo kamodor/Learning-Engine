@@ -1,49 +1,48 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect } from 'react';
 import { useAuth } from './auth-provider';
-import { db } from '@/firebase';
-import { collection, query, where, onSnapshot, addDoc } from 'firebase/firestore';
+import { collection, query, where, orderBy, addDoc, doc, updateDoc, onSnapshot } from 'firebase/firestore';
+import { db } from '../firebase';
 
-export interface Session {
+interface Session {
   id: string;
-  userId: string;
   title: string;
-  status: 'active' | 'completed' | 'archived';
+  status: 'ACTIVE' | 'ARCHIVED' | 'COMPLETED';
   createdAt: string;
   updatedAt: string;
+  userId: string;
 }
 
 interface SessionContextType {
   sessions: Session[];
-  activeSessionId: string | null;
-  setActiveSessionId: (id: string | null) => void;
-  createSession: (title: string) => Promise<string>;
+  activeSession: Session | null;
   isLoading: boolean;
+  createSession: (title: string) => Promise<string>;
+  updateSessionStatus: (id: string, status: Session['status']) => Promise<void>;
+  setActiveSessionById: (id: string) => void;
 }
 
 const SessionContext = createContext<SessionContextType | undefined>(undefined);
 
-export function SessionProvider({ children }: { children: ReactNode }) {
+export function SessionProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const [sessions, setSessions] = useState<Session[]>([]);
-  const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
+  const [activeSession, setActiveSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
     if (!user) {
-      // Defer state updates to avoid synchronous setState in effect body error
-      const timer = setTimeout(() => {
-        setSessions([]);
-        setActiveSessionId(null);
-        setIsLoading(false);
-      }, 0);
-      return () => clearTimeout(timer);
+      setSessions([]);
+      setIsLoading(false);
+      return;
     }
 
+    setIsLoading(true);
     const q = query(
       collection(db, 'sessions'),
-      where('userId', '==', user.uid)
+      where('userId', '==', user.uid),
+      orderBy('createdAt', 'desc')
     );
 
     const unsubscribe = onSnapshot(q, (snapshot) => {
@@ -51,16 +50,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       snapshot.forEach((doc) => {
         sessionData.push({ id: doc.id, ...doc.data() } as Session);
       });
-      
-      sessionData.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-      
       setSessions(sessionData);
-      
-      // Only set active session if none is set
-      setActiveSessionId(prev => prev || (sessionData.length > 0 ? sessionData[0].id : null));
-      setIsLoading(false);
-    }, (error) => {
-      console.error("Error fetching sessions:", error);
       setIsLoading(false);
     });
 
@@ -68,23 +58,42 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const createSession = async (title: string) => {
-    if (!user) throw new Error("Must be logged in to create a session");
+    if (!user) throw new Error('Auth required');
     
-    const now = new Date().toISOString();
-    const docRef = await addDoc(collection(db, 'sessions'), {
-      userId: user.uid,
+    const newSession = {
       title,
-      status: 'active',
-      createdAt: now,
-      updatedAt: now,
-    });
-    
-    setActiveSessionId(docRef.id);
+      status: 'ACTIVE' as const,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      userId: user.uid,
+    };
+
+    const docRef = await addDoc(collection(db, 'sessions'), newSession);
     return docRef.id;
   };
 
+  const updateSessionStatus = async (id: string, status: Session['status']) => {
+    const sessionRef = doc(db, 'sessions', id);
+    await updateDoc(sessionRef, {
+      status,
+      updatedAt: new Date().toISOString(),
+    });
+  };
+
+  const setActiveSessionById = (id: string) => {
+    const session = sessions.find(s => s.id === id);
+    if (session) setActiveSession(session);
+  };
+
   return (
-    <SessionContext.Provider value={{ sessions, activeSessionId, setActiveSessionId, createSession, isLoading }}>
+    <SessionContext.Provider value={{
+      sessions,
+      activeSession,
+      isLoading,
+      createSession,
+      updateSessionStatus,
+      setActiveSessionById,
+    }}>
       {children}
     </SessionContext.Provider>
   );

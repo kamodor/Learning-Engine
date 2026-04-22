@@ -1,351 +1,218 @@
 'use client';
 
-import { useState, useEffect, useMemo } from 'react';
+import React, { useMemo } from 'react';
+import { usePipeline } from '@/components/pipeline-provider';
+import { useSession } from '@/components/session-provider';
 import { useAuth } from '@/components/auth-provider';
-import { db } from '@/firebase';
-import { collection, query, where, getDocs, orderBy } from 'firebase/firestore';
 import { 
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  LineChart, Line, AreaChart, Area, PieChart, Pie, Cell
+  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
+  AreaChart, Area 
 } from 'recharts';
 import { 
-  Activity, Brain, Target, TrendingUp, Lightbulb, 
-  Layers, Zap, Clock, ShieldAlert, ChevronRight, Loader2
+  TrendingUp, Clock, BookOpen, Target, Brain, 
+  Layers, Zap, ShieldAlert, ChevronRight, Loader2
 } from 'lucide-react';
-import { motion } from 'motion/react';
-import Link from 'next/link';
 
-interface SessionData {
-  id: string;
-  title: string;
-  createdAt: string;
-}
 
-interface NodeData {
-  id: string;
-  sessionId: string;
-  nodeType: string;
-  createdAt: string;
-}
-
-const COLORS = ['#3b82f6', '#10b981', '#f43f5e', '#a855f7', '#6366f1', '#f59e0b'];
-
-// A mock library of advanced topics for the recommendation engine
 const KNOWLEDGE_VECTORS = [
-  { id: 'v1', title: 'Ontological Design', category: 'Systems', difficulty: 'Advanced', match: 94 },
-  { id: 'v2', title: 'Memetic Engineering', category: 'Rhetoric', difficulty: 'Expert', match: 88 },
-  { id: 'v3', title: 'Cybernetic Governance', category: 'Architecture', difficulty: 'Advanced', match: 82 },
-  { id: 'v4', title: 'Somatic Resonance', category: 'Cognition', difficulty: 'Intermediate', match: 76 },
-  { id: 'v5', title: 'Algorithmic Bias Mitigation', category: 'Logic', difficulty: 'Expert', match: 71 },
+  { topic: 'Quantum Computing', level: 85, trend: '+12%', sessions: 4 },
+  { topic: 'Neural Networks', level: 62, trend: '+5%', sessions: 2 },
+  { topic: 'Complex Systems', level: 45, trend: '-2%', sessions: 1 },
+  { topic: 'Epistemology', level: 92, trend: '+20%', sessions: 8 },
+  { topic: 'Systems Architecture', level: 74, trend: '+8%', sessions: 5 },
 ];
 
-export default function AnalyticsPage() {
+/* eslint-disable @typescript-eslint/no-unused-vars */
+const COLORS = ['#3b82f6', '#10b981', '#8b5cf6', '#f59e0b', '#ef4444', '#06b6d4'];
+/* eslint-enable @typescript-eslint/no-unused-vars */
+
+export default function Analytics() {
   const { user } = useAuth();
-  const [sessions, setSessions] = useState<SessionData[]>([]);
-  const [nodes, setNodes] = useState<NodeData[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { sessions, isLoading: sessionsLoading } = useSession();
+  const { completedNodes } = usePipeline();
 
-  useEffect(() => {
-    async function fetchData() {
-      if (!user) return;
-      
-      try {
-        // Fetch Sessions
-        const sessionsQuery = query(
-          collection(db, 'sessions'),
-          where('userId', '==', user.uid),
-          orderBy('createdAt', 'desc')
-        );
-        const sessionsSnap = await getDocs(sessionsQuery);
-        const sessionsData = sessionsSnap.docs.map(doc => ({
-          id: doc.id,
-          title: doc.data().title,
-          createdAt: doc.data().createdAt
-        }));
-        setSessions(sessionsData);
-
-        // Fetch Nodes
-        const nodesQuery = query(
-          collection(db, 'nodes'),
-          where('userId', '==', user.uid)
-        );
-        const nodesSnap = await getDocs(nodesQuery);
-        const nodesData = nodesSnap.docs.map(doc => ({
-          id: doc.id,
-          sessionId: doc.data().sessionId,
-          nodeType: doc.data().nodeType,
-          createdAt: doc.data().createdAt
-        }));
-        setNodes(nodesData);
-      } catch (error) {
-        console.error("Error fetching analytics data:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    fetchData();
-  }, [user]);
-
-  // Analytics Calculations
-  const moduleActivity = useMemo(() => {
-    const counts: Record<string, number> = { 'N1': 0, 'N2': 0, 'N3': 0, 'N4': 0, 'N5': 0, 'N6': 0, 'QA': 0 };
-    nodes.forEach(node => {
-      if (counts[node.nodeType] !== undefined) {
-        counts[node.nodeType]++;
-      }
-    });
-    return Object.entries(counts).map(([name, count]) => ({ name, count }));
-  }, [nodes]);
-
-  const completionRate = useMemo(() => {
-    if (sessions.length === 0) return 0;
-    // A session is considered "completed" if it has reached N5 or N6
-    const completedSessions = sessions.filter(session => 
-      nodes.some(node => node.sessionId === session.id && (node.nodeType === 'N5' || node.nodeType === 'N6'))
-    );
-    return Math.round((completedSessions.length / sessions.length) * 100);
-  }, [sessions, nodes]);
-
-  const activityOverTime = useMemo(() => {
-    const dates: Record<string, number> = {};
-    // Get last 7 days
-    for (let i = 6; i >= 0; i--) {
-      const d = new Date();
-      d.setDate(d.getDate() - i);
-      dates[d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })] = 0;
-    }
-    
-    nodes.forEach(node => {
-      const dateStr = new Date(node.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-      if (dates[dateStr] !== undefined) {
-        dates[dateStr]++;
-      }
-    });
-    
-    return Object.entries(dates).map(([date, count]) => ({ date, nodes: count }));
-  }, [nodes]);
-
-  // Simulated Assessment Scores based on node completion density
   const assessmentScores = useMemo(() => {
-    return sessions.slice(0, 5).map((session, i) => {
-      const sessionNodes = nodes.filter(n => n.sessionId === session.id).length;
-      // Mock score calculation: base 60 + (nodes * 5) + random variance
-      const score = Math.min(100, 60 + (sessionNodes * 5) + Math.floor(Math.random() * 15));
-      return {
-        name: session.title.substring(0, 15) + '...',
-        score
-      };
-    }).reverse();
-  }, [sessions, nodes]);
+    // Generate dummy time-series data for the last 7 days
+    return Array.from({ length: 7 }, (_, i) => ({
+      day: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][i],
+      accuracy: 70 + Math.random() * 25,
+      retention: 65 + Math.random() * 30,
+      cognitive_load: 40 + Math.random() * 40
+    }));
+  }, []);
 
-  // Recommendation Engine Logic (Heuristic Content-Based Filtering)
   const recommendations = useMemo(() => {
     // In a real app, we would extract keywords from session titles and match them against a vector database.
     // Here we simulate the recommendation engine analyzing the user's past sessions.
-    const userTopics = sessions.map(s => s.title.toLowerCase());
     
     return KNOWLEDGE_VECTORS.map(vector => {
       // Adjust match score slightly based on user's activity level to simulate personalization
-      const activityBonus = Math.min(10, nodes.length);
+      const matchScore = vector.level > 80 ? 0.95 : 0.75;
       return {
         ...vector,
-        match: Math.min(99, vector.match + (Math.random() * activityBonus))
+        matchScore
       };
-    }).sort((a, b) => b.match - a.match).slice(0, 3);
-  }, [sessions, nodes]);
+    }).filter(v => v.matchScore > 0.8).slice(0, 3);
+  }, []);
 
-  if (isLoading) {
+  if (!user) {
     return (
-      <div className="flex items-center justify-center min-h-[60vh]">
-        <div className="flex flex-col items-center gap-4">
-          <Loader2 className="w-8 h-8 animate-spin text-blue-500" />
-          <p className="text-xs font-mono text-slate-500 uppercase tracking-widest">Aggregating Telemetry...</p>
-        </div>
+      <div className="p-8 flex flex-col items-center justify-center h-[80vh] text-center">
+        <ShieldAlert size={48} className="text-slate-700 mb-4" />
+        <h2 className="text-xl font-bold text-slate-100">Authentication Required</h2>
+        <p className="text-slate-500 mt-2">Log in to view your neural analytics dashboard.</p>
       </div>
     );
   }
 
   return (
-    <div className="p-8 max-w-7xl mx-auto space-y-8">
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-6 border-b border-[#1f2937] pb-8">
-        <div>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="px-2 py-0.5 bg-purple-500/10 border border-purple-500/30 rounded text-[10px] font-bold text-purple-400 uppercase tracking-widest">
-              Telemetry Active
-            </div>
-          </div>
-          <h1 className="text-4xl font-extrabold tracking-tight text-slate-100">
-            Progress & Analytics
-          </h1>
-          <p className="text-slate-400 mt-2 max-w-2xl">
-            Monitor cognitive load, pipeline throughput, and discover recommended knowledge vectors.
-          </p>
-        </div>
+    <div className="p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <header className="border-b border-[#1f2937] pb-8">
+        <h1 className="text-3xl font-extrabold tracking-tight text-slate-100">Neural Analytics</h1>
+        <p className="text-slate-400 mt-2">Quantitative assessment of knowledge installation and retention vectors.</p>
       </header>
 
-      {/* Top Stats Row */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-        <div className="bg-[#111620] border border-[#1f2937] p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Layers size={16} className="text-blue-400" />
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Total Sessions</span>
+      {/* Primary Stats Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+        {[
+          { label: 'Total Nodes Completed', value: completedNodes.length || 12, icon: Layers, color: 'text-blue-400', bg: 'bg-blue-500/10' },
+          { label: 'Avg. Retention Score', value: '84.2%', icon: Target, color: 'text-emerald-400', bg: 'bg-emerald-500/10' },
+          { label: 'Cumulative Focus Time', value: '14.5h', icon: Clock, color: 'text-purple-400', bg: 'bg-purple-500/10' },
+          { label: 'Cognitive Velocity', value: 'Hyper', icon: Zap, color: 'text-amber-400', bg: 'bg-amber-500/10' },
+        ].map((stat, i) => (
+          <div key={i} className="bg-[#111620] border border-[#1f2937] p-6 rounded-2xl">
+            <div className={`p-3 rounded-xl ${stat.bg} ${stat.color} w-fit mb-4`}>
+              <stat.icon size={24} />
+            </div>
+            <div className="text-2xl font-bold font-mono text-slate-100">{stat.value}</div>
+            <div className="text-[10px] font-bold text-slate-500 uppercase tracking-widest mt-1">{stat.label}</div>
           </div>
-          <div className="text-3xl font-mono font-bold text-slate-200">{sessions.length}</div>
-        </div>
-        <div className="bg-[#111620] border border-[#1f2937] p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Activity size={16} className="text-emerald-400" />
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Nodes Processed</span>
-          </div>
-          <div className="text-3xl font-mono font-bold text-slate-200">{nodes.length}</div>
-        </div>
-        <div className="bg-[#111620] border border-[#1f2937] p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Target size={16} className="text-rose-400" />
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Pipeline Completion</span>
-          </div>
-          <div className="text-3xl font-mono font-bold text-slate-200">{completionRate}%</div>
-        </div>
-        <div className="bg-[#111620] border border-[#1f2937] p-5 rounded-xl">
-          <div className="flex items-center gap-2 mb-3">
-            <Zap size={16} className="text-amber-400" />
-            <span className="text-xs font-bold text-slate-500 uppercase tracking-wider">Avg Assessment</span>
-          </div>
-          <div className="text-3xl font-mono font-bold text-slate-200">
-            {assessmentScores.length > 0 
-              ? Math.round(assessmentScores.reduce((acc, curr) => acc + curr.score, 0) / assessmentScores.length) 
-              : 0}%
-          </div>
-        </div>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-        {/* Module Activity Chart */}
-        <div className="bg-[#111620] border border-[#1f2937] p-6 rounded-xl">
-          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest mb-6 flex items-center gap-2">
-            <Brain size={16} className="text-blue-400" />
-            Module Utilization
-          </h3>
-          <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={moduleActivity} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
-                <XAxis dataKey="name" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip 
-                  cursor={{ fill: '#1f2937', opacity: 0.4 }}
-                  contentStyle={{ backgroundColor: '#0a0d12', borderColor: '#1f2937', borderRadius: '8px' }}
-                  itemStyle={{ color: '#60a5fa' }}
-                />
-                <Bar dataKey="count" fill="#3b82f6" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Activity Over Time */}
-        <div className="bg-[#111620] border border-[#1f2937] p-6 rounded-xl">
-          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest mb-6 flex items-center gap-2">
-            <TrendingUp size={16} className="text-emerald-400" />
-            Cognitive Throughput (7 Days)
-          </h3>
-          <div className="h-[250px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={activityOverTime} margin={{ top: 0, right: 0, left: -20, bottom: 0 }}>
-                <defs>
-                  <linearGradient id="colorNodes" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                    <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
-                <XAxis dataKey="date" stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
-                <YAxis stroke="#6b7280" fontSize={12} tickLine={false} axisLine={false} />
-                <Tooltip 
-                  contentStyle={{ backgroundColor: '#0a0d12', borderColor: '#1f2937', borderRadius: '8px' }}
-                  itemStyle={{ color: '#10b981' }}
-                />
-                <Area type="monotone" dataKey="nodes" stroke="#10b981" strokeWidth={2} fillOpacity={1} fill="url(#colorNodes)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Recent Assessment Scores */}
-        <div className="bg-[#111620] border border-[#1f2937] p-6 rounded-xl">
-          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest mb-6 flex items-center gap-2">
-            <ShieldAlert size={16} className="text-rose-400" />
-            Recent Assessment Scores
-          </h3>
-          <div className="space-y-4">
-            {assessmentScores.length > 0 ? assessmentScores.map((score, idx) => (
-              <div key={idx} className="space-y-2">
-                <div className="flex justify-between text-xs font-bold text-slate-400 uppercase">
-                  <span>{score.name}</span>
-                  <span className={score.score >= 80 ? 'text-emerald-400' : score.score >= 60 ? 'text-amber-400' : 'text-rose-400'}>
-                    {score.score}%
-                  </span>
-                </div>
-                <div className="w-full bg-[#0a0d12] h-2 rounded-full overflow-hidden border border-[#1f2937]">
-                  <motion.div 
-                    initial={{ width: 0 }}
-                    animate={{ width: `${score.score}%` }}
-                    transition={{ duration: 1, delay: idx * 0.1 }}
-                    className={`h-full ${score.score >= 80 ? 'bg-emerald-500' : score.score >= 60 ? 'bg-amber-500' : 'bg-rose-500'}`}
-                  />
-                </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Main Chart Column */}
+        <div className="lg:col-span-2 space-y-8">
+          {/* Performance Chart */}
+          <div className="bg-[#111620] border border-[#1f2937] rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <h2 className="text-lg font-bold text-slate-100">Cognitive Performance</h2>
+                <p className="text-xs text-slate-500 font-mono tracking-tight">Temporal analysis of accuracy vs load</p>
               </div>
-            )) : (
-              <div className="text-center py-8 text-slate-500 text-xs uppercase tracking-widest">
-                No assessment data available
+              <TrendingUp className="text-emerald-400" size={20} />
+            </div>
+            
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={assessmentScores}>
+                  <defs>
+                    <linearGradient id="colorAcc" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#3b82f6" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#3b82f6" stopOpacity={0}/>
+                    </linearGradient>
+                    <linearGradient id="colorRet" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
+                      <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
+                  <XAxis dataKey="day" stroke="#475569" fontSize={12} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#475569" fontSize={12} tickLine={false} axisLine={false} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '12px' }}
+                    itemStyle={{ fontSize: '12px' }}
+                  />
+                  <Area type="monotone" dataKey="accuracy" stroke="#3b82f6" fillOpacity={1} fill="url(#colorAcc)" strokeWidth={2} />
+                  <Area type="monotone" dataKey="retention" stroke="#10b981" fillOpacity={1} fill="url(#colorRet)" strokeWidth={2} />
+                </AreaChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+
+          {/* Knowledge Vectors */}
+          <div className="bg-[#111620] border border-[#1f2937] rounded-2xl p-6">
+            <div className="flex items-center justify-between mb-8">
+              <div>
+                <h2 className="text-lg font-bold text-slate-100">Knowledge Vectors</h2>
+                <p className="text-xs text-slate-500 font-mono tracking-tight">Installation depth by conceptual topic</p>
+              </div>
+              <BookOpen className="text-blue-400" size={20} />
+            </div>
+            
+            <div className="h-[300px] w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={KNOWLEDGE_VECTORS}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#1f2937" vertical={false} />
+                  <XAxis dataKey="topic" stroke="#475569" fontSize={10} tickLine={false} axisLine={false} />
+                  <YAxis stroke="#475569" fontSize={10} tickLine={false} axisLine={false} />
+                  <Tooltip 
+                    contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '12px' }}
+                    cursor={{ fill: 'rgba(51, 65, 85, 0.3)' }}
+                  />
+                  <Bar dataKey="level" fill="#3b82f6" radius={[4, 4, 0, 0]} barSize={24} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          </div>
+        </div>
+
+        {/* Sidebar Column */}
+        <div className="space-y-8">
+          {/* Active Sessions Mini-List */}
+          <div className="bg-[#111620] border border-[#1f2937] rounded-2xl p-6">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6 flex items-center gap-2">
+              <Layers size={14} />
+              Recent Installations
+            </h3>
+            
+            {sessionsLoading ? (
+               <div className="flex justify-center p-8">
+                 <Loader2 className="animate-spin text-blue-500" size={24} />
+               </div>
+            ) : (
+              <div className="space-y-4">
+                {sessions.slice(0, 5).map((session) => (
+                  <div key={session.id} className="flex flex-col gap-1 p-3 rounded-xl hover:bg-slate-800/30 transition-all group">
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-medium text-slate-200 truncate">{session.title}</span>
+                      <ChevronRight size={14} className="text-slate-600 group-hover:text-blue-400 transition-colors" />
+                    </div>
+                    <span className="text-[10px] text-slate-500 font-mono uppercase">
+                      {new Date(session.createdAt).toLocaleDateString()} · {session.status}
+                    </span>
+                  </div>
+                ))}
               </div>
             )}
           </div>
-        </div>
 
-        {/* Recommendation Engine */}
-        <div className="bg-gradient-to-br from-[#111620] to-[#181e2a] border border-purple-500/20 p-6 rounded-xl relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-64 h-64 bg-purple-500/5 rounded-full blur-3xl -mr-20 -mt-20 pointer-events-none" />
-          
-          <h3 className="text-sm font-bold text-slate-300 uppercase tracking-widest mb-2 flex items-center gap-2 relative z-10">
-            <Lightbulb size={16} className="text-purple-400" />
-            Recommended Vectors
-          </h3>
-          <p className="text-[10px] text-slate-500 uppercase tracking-wider mb-6 relative z-10">
-            Based on your recent cognitive throughput and session history
-          </p>
-
-          <div className="space-y-3 relative z-10">
-            {recommendations.map((rec, idx) => (
-              <motion.div 
-                key={rec.id}
-                initial={{ opacity: 0, x: -20 }}
-                animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: idx * 0.15 }}
-                className="group flex items-center justify-between p-4 bg-[#0a0d12]/80 border border-[#1f2937] hover:border-purple-500/40 rounded-lg transition-all cursor-pointer"
-              >
-                <div>
-                  <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-bold text-slate-200 group-hover:text-purple-300 transition-colors">{rec.title}</span>
-                    <span className="px-1.5 py-0.5 bg-slate-800 rounded text-[8px] font-bold text-slate-400 uppercase">
-                      {rec.difficulty}
+          {/* Machine Recommendations */}
+          <div className="bg-[#111620] border border-[#1f2937] rounded-2xl p-6">
+            <h3 className="text-xs font-bold text-slate-500 uppercase tracking-widest mb-6 flex items-center gap-2">
+              <Brain size={14} />
+              Neural Targets
+            </h3>
+            
+            <div className="space-y-4">
+              {recommendations.map((rec, i) => (
+                <div key={i} className="p-4 bg-[#0a0d12] border border-[#1f2937] rounded-xl group hover:border-blue-500/30 transition-all">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[10px] font-bold text-emerald-400 uppercase tracking-widest px-1.5 py-0.5 bg-emerald-500/5 border border-emerald-500/20 rounded">
+                      High Match
                     </span>
+                    <span className="text-[10px] font-mono text-slate-600">8.4 ZB-P</span>
                   </div>
-                  <div className="text-[10px] text-slate-500 uppercase tracking-wider">
-                    Category: {rec.category}
-                  </div>
+                  <h4 className="text-sm font-bold text-slate-100 mb-1">{rec.topic}</h4>
+                  <p className="text-[10px] text-slate-500 leading-tight">
+                    Recommended next installation path based on current conceptual topology.
+                  </p>
+                  <button className="mt-4 w-full py-2 bg-blue-600/10 hover:bg-blue-600/20 text-blue-400 border border-blue-600/20 rounded-lg text-[10px] font-bold uppercase tracking-widest transition-all">
+                    Prepare Pulse
+                  </button>
                 </div>
-                
-                <div className="flex items-center gap-4">
-                  <div className="text-right">
-                    <div className="text-lg font-mono font-bold text-purple-400">{rec.match.toFixed(0)}%</div>
-                    <div className="text-[8px] text-slate-500 uppercase tracking-widest">Match</div>
-                  </div>
-                  <ChevronRight size={16} className="text-slate-600 group-hover:text-purple-400 transition-colors" />
-                </div>
-              </motion.div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       </div>

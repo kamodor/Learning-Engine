@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { X, MessageSquare, Lightbulb, HelpCircle } from 'lucide-react';
+import { X, Lightbulb, HelpCircle } from 'lucide-react';
 
 const TIPS = [
   "It looks like you're building a knowledge pipeline! Need help with the Ardesos Gate?",

@@ -1,5 +1,5 @@
 {
-  "name": "Learning Engine v40",
-  "description": "Prompt Engineering Infrastructure and Multi-LLM Pipeline Orchestrator",
-  "requestFramePermissions": ["microphone"]
+  "name": "Recursive Installation Monitor",
+  "description": "N1-N6 Pipeline Monitor for industrial automated installations.",
+  "requestFramePermissions": []
 }

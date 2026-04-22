@@ -1,172 +1,133 @@
 'use client';
 
-import React, { useState, useRef } from 'react';
-import { Mic, Square, Loader2, Send } from 'lucide-react';
-import { transcribeAudio, generateComplexTask } from '@/lib/gemini';
+import React, { useState, useEffect, useRef } from 'react';
+import { Mic, Square, Loader2, Volume2, CheckCircle2 } from 'lucide-react';
+import { motion, AnimatePresence } from 'motion/react';
 
 interface VoiceFeedbackProps {
-  currentOutput: string;
-  currentInput: string;
-  currentState: string;
-  setOutput: (val: string) => void;
+  onFeedback: (text: string) => void;
 }
 
-export function VoiceFeedback({ currentOutput, currentInput, currentState, setOutput }: VoiceFeedbackProps) {
-  const [isRecording, setIsRecording] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
+export function VoiceFeedback({ onFeedback }: VoiceFeedbackProps) {
+  const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  const [isProcessing, setIsProcessing] = useState(false);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const recognitionRef = useRef<any>(null);
 
-  const currentOutputRef = useRef(currentOutput);
-  
-  // Update ref when prop changes
-  React.useEffect(() => {
-    currentOutputRef.current = currentOutput;
-  }, [currentOutput]);
+  useEffect(() => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) return;
 
-  const startRecording = async () => {
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
+    recognitionRef.current = new SpeechRecognition();
+    recognitionRef.current.continuous = true;
+    recognitionRef.current.interimResults = true;
+    recognitionRef.current.lang = 'en-US';
 
-      mediaRecorder.ondataavailable = (e) => {
-        if (e.data.size > 0) {
-          chunksRef.current.push(e.data);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    recognitionRef.current.onresult = (event: any) => {
+      let finalTranscript = '';
+
+      for (let i = event.resultIndex; i < event.results.length; ++i) {
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
         }
-      };
+      }
 
-      mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
-        await processAudio(audioBlob);
-        stream.getTracks().forEach(track => track.stop());
-      };
+      setTranscript(prev => prev + finalTranscript);
+    };
 
-      mediaRecorder.start();
-      setIsRecording(true);
+    recognitionRef.current.onend = () => {
+      setIsListening(false);
+    };
+  }, []);
+
+  const toggleListening = () => {
+    if (isListening) {
+      recognitionRef.current?.stop();
+    } else {
       setTranscript('');
-    } catch (err) {
-      console.error('Error accessing microphone:', err);
-      alert('Could not access microphone. Please check permissions.');
+      setIsListening(true);
+      recognitionRef.current?.start();
     }
   };
 
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && isRecording) {
-      mediaRecorderRef.current.stop();
-      setIsRecording(false);
-    }
-  };
-
-  const processAudio = async (blob: Blob) => {
+  const handleFinish = () => {
+    if (isListening) recognitionRef.current?.stop();
+    if (!transcript.trim()) return;
+    
     setIsProcessing(true);
-    try {
-      const reader = new FileReader();
-      reader.readAsDataURL(blob);
-      reader.onloadend = async () => {
-        try {
-          const base64data = reader.result as string;
-          const base64Audio = base64data.split(',')[1];
-          
-          const text = await transcribeAudio(base64Audio, blob.type || 'audio/webm');
-          if (text) {
-            setTranscript(text);
-            await handleFollowUp(text);
-          } else {
-            console.error('Transcription returned undefined');
-            alert('Failed to transcribe audio.');
-            setIsProcessing(false);
-          }
-        } catch (error) {
-          console.error('Error in transcription or follow-up:', error);
-          alert('Failed to process audio feedback.');
-          setIsProcessing(false);
-        }
-      };
-    } catch (error) {
-      console.error('Error processing audio:', error);
-      alert('Failed to process audio feedback.');
+    // Simulate brief processing
+    setTimeout(() => {
+      onFeedback(transcript);
       setIsProcessing(false);
-    }
+    }, 1000);
   };
-
-  const handleFollowUp = async (userFeedback: string) => {
-    try {
-      const prompt = `
-<system_identity>
-You are the N3 Inquiry Engine. The user has just provided verbal feedback or asked a clarifying question regarding your previous analysis.
-Your task is to respond directly to their feedback, incorporating it into the analysis, answering their questions, or adjusting your findings as necessary.
-Maintain your analytical, rigorous tone.
-</system_identity>
-
-<previous_analysis>
-${currentOutputRef.current}
-</previous_analysis>
-
-<user_feedback>
-${userFeedback}
-</user_feedback>
-
-<instructions>
-1. Acknowledge the user's feedback or question.
-2. Provide a clear, rigorous response.
-3. If the feedback alters the previous findings, explicitly state the update.
-</instructions>
-`;
-      const response = await generateComplexTask(prompt);
-      
-      const newOutput = `${currentOutputRef.current}\n\n---\n\n### 🎙️ User Voice Feedback\n> ${userFeedback}\n\n### 🤖 N3 Follow-up Response\n${response}`;
-      setOutput(newOutput);
-    } catch (error) {
-      console.error('Error generating follow-up:', error);
-      alert('Failed to generate follow-up response.');
-    } finally {
-      setIsProcessing(false);
-    }
-  };
-
-  if (!currentOutput) return null;
 
   return (
-    <div className="mb-6 p-4 bg-slate-800/50 border border-slate-700 rounded-xl flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <h3 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-            <Mic size={16} className="text-blue-400" />
-            Voice Feedback Loop
-          </h3>
-          <p className="text-xs text-slate-400 mt-1">
-            Provide verbal feedback or ask clarifying questions about the analysis.
+    <div className="space-y-6">
+      <div className="flex flex-col items-center justify-center space-y-4">
+        <motion.button
+          whileHover={{ scale: 1.05 }}
+          whileTap={{ scale: 0.95 }}
+          onClick={toggleListening}
+          className={`w-20 h-20 rounded-full flex items-center justify-center shadow-2xl transition-all ${
+            isListening 
+              ? 'bg-rose-600 text-white shadow-rose-900/40' 
+              : 'bg-blue-600 text-white shadow-blue-900/40'
+          }`}
+        >
+          {isListening ? <Square size={32} /> : <Mic size={32} />}
+        </motion.button>
+        
+        <div className="text-center">
+          <p className="text-sm font-bold text-slate-200 uppercase tracking-widest">
+            {isListening ? 'Neural Link Established' : 'Voice Resolution Required'}
+          </p>
+          <p className="text-[10px] text-slate-500 uppercase tracking-tighter mt-1">
+            {isListening ? 'STRESSING COGNITIVE PAYLOAD...' : 'Click to begin dialectic resolution'}
           </p>
         </div>
-        
-        <button
-          onClick={isRecording ? stopRecording : startRecording}
-          disabled={isProcessing}
-          className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-            isRecording 
-              ? 'bg-rose-500/20 text-rose-400 border border-rose-500/50 hover:bg-rose-500/30 animate-pulse' 
-              : 'bg-blue-600 hover:bg-blue-500 text-white shadow-lg shadow-blue-900/20'
-          } disabled:opacity-50 disabled:cursor-not-allowed`}
-        >
-          {isProcessing ? (
-            <><Loader2 size={16} className="animate-spin" /> Processing...</>
-          ) : isRecording ? (
-            <><Square size={16} /> Stop Recording</>
-          ) : (
-            <><Mic size={16} /> Start Speaking</>
-          )}
-        </button>
       </div>
 
-      {transcript && !isProcessing && (
-        <div className="p-3 bg-slate-900/50 border border-slate-700/50 rounded-lg">
-          <p className="text-xs text-slate-500 uppercase font-bold mb-1">Last Transcript:</p>
-          <p className="text-sm text-slate-300 italic">&quot;{transcript}&quot;</p>
+      <div className="min-h-[120px] bg-[#0a0d12]/50 border border-[#1f2937] rounded-xl p-4 flex flex-col justify-between">
+        <div className="text-slate-300 font-mono text-sm leading-relaxed">
+          {transcript || (
+            <span className="text-slate-600 italic">Waiting for acoustic input...</span>
+          )}
         </div>
-      )}
+        
+        <AnimatePresence>
+          {transcript && !isListening && (
+            <motion.div 
+               initial={{ opacity: 0, y: 10 }}
+               animate={{ opacity: 1, y: 0 }}
+               className="mt-4 flex justify-end"
+            >
+              <button 
+                onClick={handleFinish}
+                disabled={isProcessing}
+                className="flex items-center gap-2 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold uppercase transition-all shadow-lg shadow-emerald-900/20"
+              >
+                {isProcessing ? <Loader2 size={14} className="animate-spin" /> : <CheckCircle2 size={14} />}
+                Resolve Inquiry
+              </button>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </div>
+
+      <div className="flex items-center justify-center gap-6 opacity-30">
+         <div className="flex items-center gap-2">
+           <Volume2 size={12} className="text-slate-500" />
+           <span className="text-[8px] font-bold text-slate-500 uppercase">Input Level: Optimal</span>
+         </div>
+         <div className="flex items-center gap-2">
+           <Volume2 size={12} className="text-slate-500" />
+           <span className="text-[8px] font-bold text-slate-500 uppercase">SNR: High</span>
+         </div>
+      </div>
     </div>
   );
 }
